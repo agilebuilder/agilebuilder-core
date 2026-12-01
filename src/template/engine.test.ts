@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -56,6 +56,70 @@ test('TemplateEngine generates from a git repository with AgileBuilder config', 
     assert.equal(result.configFile, '.agilebuilder.config.yaml');
     assert.match(await readFile(join(target, 'demo-app.txt'), 'utf8'), /Hello demo-app/);
     assert.deepEqual(await readFile(join(target, 'raw.bin')), Buffer.from([0, 1, 2, 3]));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('render failure leaves the target untouched so generation can be retried', async () => {
+  const { dir, repo, target } = await setup('ag-render-retry-');
+  try {
+    await git(dir, ['init', 'repo']);
+    await writeFile(join(repo, '.agilebuilder.config.yaml'), 'variables:\n  enabled: true\n');
+    await writeFile(join(repo, 'a.txt'), 'first');
+    await writeFile(join(repo, 'z.txt'), '<%= missing %>');
+    await git(repo, ['add', '.']);
+    await git(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init']);
+    await assert.rejects(() => new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target }));
+    assert.equal(existsSync(target), false);
+    await new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target, variables: { missing: 'ok' } });
+    assert.equal(await readFile(join(target, 'z.txt'), 'utf8'), 'ok');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('rendered filenames cannot escape the target using POSIX or Windows paths', async () => {
+  const { dir, repo, target } = await setup('ag-render-path-');
+  try {
+    await git(dir, ['init', 'repo']);
+    await writeFile(join(repo, '.agilebuilder.config.yaml'), 'variables:\n  enabled: true\n');
+    await writeFile(join(repo, '{{ name }}.txt'), 'content');
+    await git(repo, ['add', '.']);
+    await git(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init']);
+    for (const name of ['../outside', '..\\outside', '/outside', 'C:\\outside', 'C:outside', '\\\\server\\share']) {
+      await assert.rejects(
+        () => new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target, variables: { name } }),
+        (error: unknown) => (error as { code?: string }).code === 'TEMPLATE_PATH_UNSAFE',
+      );
+      assert.equal(existsSync(target), false);
+      assert.equal(existsSync(join(dir, 'outside.txt')), false);
+    }
+    await new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target, variables: { name: 'nested/safe' } });
+    assert.equal(await readFile(join(target, 'nested', 'safe.txt'), 'utf8'), 'content');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('generation refuses an existing linked target subdirectory', async () => {
+  const { dir, repo, target } = await setup('ag-render-link-');
+  const outside = join(dir, 'outside');
+  try {
+    await git(dir, ['init', 'repo']);
+    await mkdir(join(repo, 'nested'));
+    await writeFile(join(repo, 'nested', 'safe.txt'), 'template');
+    await git(repo, ['add', '.']);
+    await git(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init']);
+    await mkdir(target);
+    await mkdir(outside);
+    await writeFile(join(outside, 'safe.txt'), 'original');
+    await symlink(outside, join(target, 'nested'), process.platform === 'win32' ? 'junction' : 'dir');
+    await assert.rejects(
+      () => new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target, overwrite: true }),
+      (error: unknown) => (error as { code?: string }).code === 'TEMPLATE_PATH_UNSAFE',
+    );
+    assert.equal(await readFile(join(outside, 'safe.txt'), 'utf8'), 'original');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

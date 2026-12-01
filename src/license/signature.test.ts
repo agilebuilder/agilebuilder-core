@@ -6,10 +6,8 @@ import { BUILTIN_LICENSE_PUBLIC_KEY } from './public-key.js';
 import { getLicensePublicKey, verifyLicenseSignature } from './signature.js';
 import type { LicenseResponse } from '../client/client-api.js';
 
-function createSignedLicense(payload: string, privateKey: string): LicenseResponse {
-  const signer = createSign('RSA-SHA256');
-  signer.update(payload);
-  return {
+function createSignedLicense(privateKey: string): LicenseResponse {
+  const response: LicenseResponse = {
     data: {
       license: {
         issuedAt: new Date().toISOString(),
@@ -25,12 +23,17 @@ function createSignedLicense(payload: string, privateKey: string): LicenseRespon
       spaces: [],
     },
     signature: {
-      payload,
-      sign: signer.sign(privateKey, 'base64'),
+      payload: '',
+      sign: '',
       algorithm: 'RS256',
       timestamp: Date.now(),
     },
   };
+  response.signature.payload = Buffer.from(JSON.stringify({ data: response.data, timestamp: Date.now() })).toString('base64');
+  const signer = createSign('RSA-SHA256');
+  signer.update(response.signature.payload);
+  response.signature.sign = signer.sign(privateKey, 'base64');
+  return response;
 }
 
 test('verifyLicenseSignature accepts valid RS256 signatures and rejects invalid ones', () => {
@@ -39,8 +42,7 @@ test('verifyLicenseSignature accepts valid RS256 signatures and rejects invalid 
     publicKeyEncoding: { type: 'spki', format: 'pem' },
     privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
   });
-  const payload = Buffer.from(JSON.stringify({ data: { ok: true }, timestamp: Date.now() })).toString('base64');
-  const license = createSignedLicense(payload, privateKey);
+  const license = createSignedLicense(privateKey);
 
   assert.doesNotThrow(() => verifyLicenseSignature(license, publicKey));
 
@@ -52,6 +54,9 @@ test('verifyLicenseSignature accepts valid RS256 signatures and rejects invalid 
     },
   };
   assert.throws(() => verifyLicenseSignature(invalid, publicKey), AppError);
+  const alteredData = structuredClone(license);
+  alteredData.data.user.hasPro = !alteredData.data.user.hasPro;
+  assert.throws(() => verifyLicenseSignature(alteredData, publicKey), AppError);
 });
 
 test('license public key ignores environment overrides', () => {

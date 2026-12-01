@@ -101,6 +101,17 @@ test('LicenseStore.load ignores corrupt cache files', async () => {
   });
 });
 
+test('LicenseStore rejects a cache whose signed payload was modified', async () => {
+  await withIsolatedDataDir(async (dataDir) => {
+    LicenseStore.save(createSignedLicense('pro'));
+    const file = join(dataDir, 'license-cache.json');
+    const cached = JSON.parse(await readFile(file, 'utf8'));
+    cached.response.signature.payload = Buffer.from('tampered').toString('base64');
+    await writeFile(file, JSON.stringify(cached));
+    assert.equal(LicenseStore.getValidCached(), null);
+  });
+});
+
 test('LicenseStore.getValidCached returns cached license within TTL', async () => {
   await withIsolatedDataDir(async () => {
     const response = createSignedLicense('pro');

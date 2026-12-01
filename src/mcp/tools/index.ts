@@ -2,7 +2,7 @@ import { AppError } from '../../errors/app-error.js';
 import { LOCAL_SPACE_ID } from '../../shared/constants.js';
 import { WorkspaceStore } from '../../workspace/store.js';
 import { LocalResourceRepository } from '../../resources/local-repository.js';
-import { CloudResourceRepository } from '../../resources/cloud-repository.js';
+import { McpCloudResourceRepository } from '../cloud-repository.js';
 import { TemplateEngine } from '../../template/engine.js';
 import { inspectTemplateVariables } from '../../template/inspect.js';
 import { parseType } from '../shared.js';
@@ -12,7 +12,7 @@ import type { LocalResource } from '../../resources/types.js';
 import type { TemplateConfig } from '../../template/config.js';
 
 const localRepository = new LocalResourceRepository();
-const cloudRepository = new CloudResourceRepository();
+const cloudRepository = new McpCloudResourceRepository();
 const engine = new TemplateEngine();
 
 export const toolSchemas = [

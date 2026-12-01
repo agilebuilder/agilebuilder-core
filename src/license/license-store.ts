@@ -44,7 +44,12 @@ export class LicenseStore {
     if (!cached) {
       return null;
     }
-    if (Date.now() - cached.fetchedAt > LICENSE_CACHE_TTL_MS) {
+    if (!Number.isFinite(cached.fetchedAt) || cached.fetchedAt > Date.now() || Date.now() - cached.fetchedAt > LICENSE_CACHE_TTL_MS) {
+      return null;
+    }
+    try {
+      verifyLicenseSignature(cached.response);
+    } catch {
       return null;
     }
     return cached.response;

@@ -29,3 +29,4 @@ src/**/*.d.ts.map
 docs
 # Local verification output
 logs-stage-*.log
+.qa-dist

@@ -9,25 +9,6 @@ import type { OAuthTokenResponse, UserInfo } from './types.js';
 
 const OAUTH_CLIENT_ID = 'agilebuilder-cli';
 const CALLBACK_HOST = '127.0.0.1';
-const CALLBACK_PORT = 51280;
-
-async function findAvailablePort(start = CALLBACK_PORT, attempts = 10): Promise<number> {
-  for (let port = start; port < start + attempts; port++) {
-    const available = await new Promise<boolean>((resolve) => {
-      const server = http.createServer();
-      server.once('error', () => resolve(false));
-      server.listen(port, CALLBACK_HOST, () => {
-        server.close(() => resolve(true));
-      });
-    });
-    if (available) return port;
-  }
-  throw new AppError({
-    code: 'OAUTH_PORT_UNAVAILABLE',
-    message: 'No available local callback port for OAuth login.',
-    category: 'auth',
-  });
-}
 
 async function exchangeCode(input: {
   code: string;
@@ -63,20 +44,10 @@ function html(message: string): string {
   return `<!doctype html><meta charset="utf-8"><title>AgileBuilder</title><body style="font-family:sans-serif;padding:32px">${message}</body>`;
 }
 
-export async function oauthLogin(onAuthUrl?: (url: string) => void): Promise<UserInfo> {
-  const port = await findAvailablePort();
-  const redirectUri = `http://${CALLBACK_HOST}:${port}/callback`;
+export async function oauthLogin(onAuthUrl?: (url: string) => void, openBrowser: (url: string) => Promise<unknown> = open): Promise<UserInfo> {
+  let redirectUri = '';
   const pkce = generatePKCE();
   const state = generateState();
-  const authUrl = new URL(`${getBackendEndpoints().ssoWebUrl}/oauth/authorize`);
-  authUrl.searchParams.set('client_id', OAUTH_CLIENT_ID);
-  authUrl.searchParams.set('redirect_uri', redirectUri);
-  authUrl.searchParams.set('response_type', 'code');
-  authUrl.searchParams.set('state', state);
-  authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
-  authUrl.searchParams.set('code_challenge_method', pkce.codeChallengeMethod);
-  onAuthUrl?.(authUrl.toString());
-
   return await new Promise<UserInfo>((resolve, reject) => {
     let settled = false;
     const server = http.createServer(async (req, res) => {
@@ -113,11 +84,34 @@ export async function oauthLogin(onAuthUrl?: (url: string) => void): Promise<Use
       }
     });
 
-    server.listen(port, CALLBACK_HOST, async () => {
+    server.once('error', (error) => {
+      if (!settled) {
+        settled = true;
+        reject(new AppError({ code: 'OAUTH_PORT_UNAVAILABLE', message: `Could not start OAuth callback listener: ${error.message}`, category: 'auth' }));
+      }
+    });
+    server.listen(0, CALLBACK_HOST, async () => {
       try {
-        await open(authUrl.toString());
-      } catch {
-        // Manual URL is already printed by caller.
+        const address = server.address();
+        if (!address || typeof address === 'string') throw new Error('OAuth callback listener has no TCP port.');
+        redirectUri = `http://${CALLBACK_HOST}:${address.port}/callback`;
+        const authUrl = new URL(`${getBackendEndpoints().ssoWebUrl}/oauth/authorize`);
+        authUrl.searchParams.set('client_id', OAUTH_CLIENT_ID);
+        authUrl.searchParams.set('redirect_uri', redirectUri);
+        authUrl.searchParams.set('response_type', 'code');
+        authUrl.searchParams.set('state', state);
+        authUrl.searchParams.set('code_challenge', pkce.codeChallenge);
+        authUrl.searchParams.set('code_challenge_method', pkce.codeChallengeMethod);
+        onAuthUrl?.(authUrl.toString());
+        try {
+          await openBrowser(authUrl.toString());
+        } catch {
+          // Manual URL is already printed by caller.
+        }
+      } catch (error) {
+        settled = true;
+        server.close();
+        reject(error);
       }
     });
 

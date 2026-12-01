@@ -179,6 +179,15 @@ test('normalizeTemplateConfig normalizes questions with defaults', () => {
   });
 });
 
+test('visual editor required metadata is honored and explicit required takes precedence', () => {
+  const config = normalizeTemplateConfig({ variables: { inquirerQuestions: [
+    { name: 'a', message: 'A', metadata: { required: true } },
+    { name: 'b', message: 'B', required: false, metadata: { required: true } },
+  ] } });
+  assert.equal(config.variables.inquirerQuestions[0].required, true);
+  assert.equal(config.variables.inquirerQuestions[1].required, false);
+});
+
 test('normalizeTemplateConfig normalizes hooks', () => {
   const config = normalizeTemplateConfig({
     hooks: {

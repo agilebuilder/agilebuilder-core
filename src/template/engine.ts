@@ -1,6 +1,6 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, statSync } from 'node:fs';
-import { dirname, join, relative, resolve, sep, delimiter } from 'node:path';
+import { dirname, join, relative, resolve, sep, delimiter, win32, posix } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
@@ -123,6 +123,35 @@ function renderPathTemplate(value: string, variables: Record<string, unknown>, d
   return braceRendered.includes('<')
     ? renderTemplate(braceRendered, variables, delimiter)
     : braceRendered;
+}
+
+function assertSafeRenderedPath(value: string): void {
+  // Treat both separator conventions as paths even when running on the other OS.
+  const segments = value.replace(/\\/g, '/').split('/');
+  if (!value || value.includes('\0') || posix.isAbsolute(value) || win32.isAbsolute(value) ||
+      /^[a-zA-Z]:/.test(value) || segments.some(segment => segment === '..')) {
+    throw new AppError({
+      code: 'TEMPLATE_PATH_UNSAFE',
+      message: `Rendered template path is unsafe: ${value}`,
+      suggestion: 'Use a relative path without parent-directory segments.',
+      category: 'validation',
+    });
+  }
+}
+
+async function assertNoTargetSymlinks(targetDir: string, relPath: string): Promise<void> {
+  let current = resolve(targetDir);
+  for (const part of ['', ...relPath.split(/[\\/]+/)]) {
+    if (part) current = join(current, part);
+    try {
+      if ((await lstat(current)).isSymbolicLink()) {
+        throw new AppError({ code: 'TEMPLATE_PATH_UNSAFE', message: `Template target contains a symbolic link: ${current}`, category: 'validation' });
+      }
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+      throw error;
+    }
+  }
 }
 
 function isUnsafeTarget(resolved: string): boolean {
@@ -292,6 +321,7 @@ async function copyTemplateFiles(input: {
     const renderedRelPath = input.config.variables.enabled
       ? renderPathTemplate(relPath, input.variables, delimiter)
       : relPath;
+    assertSafeRenderedPath(renderedRelPath);
     const targetFile = join(input.targetDir, renderedRelPath);
     await mkdir(dirname(targetFile), { recursive: true });
 
@@ -442,6 +472,7 @@ async function executeHooks(input: {
 export class TemplateEngine {
   async generateFromGit(options: GenerateFromGitOptions): Promise<GenerateResult> {
     const tempDir = join(tmpdir(), `agilebuilder-core1-${randomUUID()}`);
+    const renderDir = `${tempDir}-rendered`;
     assertSafeTarget(options.targetDir);
     await assertTargetWritable(options.targetDir, options.overwrite);
 
@@ -477,14 +508,20 @@ export class TemplateEngine {
       }
       validateRequiredQuestions(loaded.config.variables.inquirerQuestions, variables);
 
-      await mkdir(options.targetDir, { recursive: true });
       const { filesWritten, filesSkipped } = await copyTemplateFiles({
         sourceDir,
-        targetDir: options.targetDir,
+        targetDir: renderDir,
         config: loaded.config,
         variables,
         keepGit: options.keepGit,
       });
+      await mkdir(options.targetDir, { recursive: true });
+      for (const file of filesWritten) {
+        await assertNoTargetSymlinks(options.targetDir, file);
+        const targetFile = join(options.targetDir, file);
+        await mkdir(dirname(targetFile), { recursive: true });
+        await copyFile(join(renderDir, file), targetFile);
+      }
       const { hooksSkipped, hooksExecuted } = await executeHooks({
         config: loaded.config,
         targetDir: options.targetDir,
@@ -505,6 +542,7 @@ export class TemplateEngine {
       };
     } finally {
       await rm(tempDir, { recursive: true, force: true });
+      await rm(renderDir, { recursive: true, force: true });
     }
   }
 }

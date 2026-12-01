@@ -1,14 +1,21 @@
 import { AppError } from '../../errors/app-error.js';
 import { LOCAL_SPACE_ID } from '../../shared/constants.js';
 import { LocalResourceRepository } from '../../resources/local-repository.js';
-import { CloudResourceRepository } from '../../resources/cloud-repository.js';
+import { McpCloudResourceRepository } from '../cloud-repository.js';
 import { LicenseStore } from '../../license/license-store.js';
 import { ClientApi } from '../../client/client-api.js';
 import { cloudResourceToGenerateOptions } from '../../template/cloud-resource.js';
 import type { MCPContext } from '../context.js';
 import type { TemplateConfig } from '../../template/config.js';
+import type { CloudResourceDetail } from '../../client/client-api.js';
 
-const cloudRepository = new CloudResourceRepository();
+const cloudRepository = new McpCloudResourceRepository();
+
+function requireExecuteAccess(resource: CloudResourceDetail): void {
+  if ((resource.mcpAccessLevel ?? 'read-execute') !== 'read-execute') {
+    throw new AppError({ code: 'MCP_EXECUTE_DISABLED', message: 'This resource is not enabled for execution through MCP.', category: 'permission' });
+  }
+}
 
 export interface ResolvedTemplate {
   resourceId: string;
@@ -47,6 +54,7 @@ export async function resolveTemplateResourceRef(
   // Try current cloud space first
   try {
     const cloud = await cloudRepository.get(context.spaceId, resourceId);
+    requireExecuteAccess(cloud);
     const source = cloudResourceToGenerateOptions(cloud);
     return {
       resourceId,
@@ -95,6 +103,7 @@ export async function resolveTemplateResourceRef(
     if (space.id === context.spaceId) continue;
     try {
       const cloud = await cloudRepository.get(space.id, resourceId);
+      requireExecuteAccess(cloud);
       const source = cloudResourceToGenerateOptions(cloud);
       return {
         resourceId,
