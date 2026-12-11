@@ -20,6 +20,13 @@ export function cloudResourceToGenerateOptions(resource: CloudResourceDetail): C
   }
 
   const definition = resource.template.definition;
+  // A historical Git column must not override a later upload/editor source.
+  const sourceTypes = [resource.template.sourceType, definition?.source?.type].filter(Boolean);
+  if (sourceTypes.some(type => type !== 'git')) {
+    throw new AppError({ code: 'CLOUD_TEMPLATE_SOURCE_UNSUPPORTED',
+      message: `Cloud template ${resource.id} uses ${sourceTypes.find(type => type !== 'git')}; this CLI currently supports Git sources only.`,
+      category: 'validation' });
+  }
   const git = definition?.source?.git;
   const gitUrl = git?.repo || resource.template.gitRepo;
   if (!gitUrl) {

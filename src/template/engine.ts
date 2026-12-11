@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import ejs from 'ejs';
 import { minimatch } from 'minimatch';
-import { simpleGit } from 'simple-git';
+import { templateGit } from './git.js';
 import { AppError } from '../errors/app-error.js';
 import { t } from '../i18n/index.js';
 import { loadTemplateConfig } from './config.js';
@@ -41,6 +41,7 @@ export interface GenerateResult {
   warnings?: string[];
   hooksSkipped?: string[];
   hooksExecuted?: string[];
+  hooksFailed?: string[];
 }
 
 function createHelpers(): Record<string, (value: string) => string> {
@@ -237,7 +238,7 @@ export function resolveTemplateRoot(tempDir: string, subdir?: string): string {
 
 async function resolveHeadCommit(dir: string): Promise<string | undefined> {
   try {
-    const hash = (await simpleGit(dir).revparse(['HEAD'])).trim();
+    const hash = (await templateGit(dir).revparse(['HEAD'])).trim();
     return hash || undefined;
   } catch {
     return undefined;
@@ -426,21 +427,24 @@ async function runShell(
   });
 }
 
-async function executeHooks(input: {
+async function executeHookStage(input: {
   config: TemplateConfig;
   targetDir: string;
   allowHooks?: boolean;
-}): Promise<{ hooksSkipped: string[]; hooksExecuted: string[] }> {
+  stage: string;
+}): Promise<{ hooksSkipped: string[]; hooksExecuted: string[]; hooksFailed: string[]; warnings: string[] }> {
   const hooksSkipped: string[] = [];
   const hooksExecuted: string[] = [];
-  const afterWrite = input.config.hooks.after_write;
+  const hooksFailed: string[] = [];
+  const warnings: string[] = [];
+  const afterWrite = input.config.hooks[input.stage];
   if (!afterWrite) {
-    return { hooksSkipped, hooksExecuted };
+    return { hooksSkipped, hooksExecuted, hooksFailed, warnings };
   }
 
   if (!input.allowHooks) {
-    hooksSkipped.push('after_write');
-    return { hooksSkipped, hooksExecuted };
+    hooksSkipped.push(input.stage);
+    return { hooksSkipped, hooksExecuted, hooksFailed, warnings };
   }
 
   if (afterWrite.scriptType !== 'shell') {
@@ -453,68 +457,103 @@ async function executeHooks(input: {
 
   try {
     await runShell(afterWrite.script, input.targetDir, afterWrite.env);
-    hooksExecuted.push('after_write');
+    hooksExecuted.push(input.stage);
   } catch (error) {
     if (afterWrite.errorHandling === 'continue' || afterWrite.errorHandling === 'warn') {
-      hooksSkipped.push('after_write');
-      return { hooksSkipped, hooksExecuted };
+      hooksFailed.push(input.stage);
+      warnings.push(`Hook ${input.stage} failed (${afterWrite.errorHandling}); generation continued. Files already written by hooks or generation are not rolled back.`);
+      return { hooksSkipped, hooksExecuted, hooksFailed, warnings };
     }
     throw new AppError({
       code: 'HOOK_FAILED',
-      message: error instanceof Error ? error.message : String(error),
+      message: `Hook ${input.stage} failed: ${error instanceof Error ? error.message : String(error)}`,
       category: 'system',
     });
   }
 
-  return { hooksSkipped, hooksExecuted };
+  return { hooksSkipped, hooksExecuted, hooksFailed, warnings };
 }
 
 export class TemplateEngine {
+  constructor(private readonly promptVariables = promptForMissingVariables) {}
+
   async generateFromGit(options: GenerateFromGitOptions): Promise<GenerateResult> {
     const tempDir = join(tmpdir(), `agilebuilder-core1-${randomUUID()}`);
     const renderDir = `${tempDir}-rendered`;
+    const repoDir = join(tempDir, 'repository');
+    const warnings: string[] = [];
+    const hooksSkipped: string[] = [];
+    const hooksExecuted: string[] = [];
+    const hooksFailed: string[] = [];
+    const runStage = async (stage: string, config: TemplateConfig, cwd: string) => {
+      const result = await executeHookStage({ stage, config, targetDir: cwd, allowHooks: options.allowHooks });
+      hooksSkipped.push(...result.hooksSkipped);
+      hooksExecuted.push(...result.hooksExecuted);
+      hooksFailed.push(...result.hooksFailed);
+      warnings.push(...result.warnings);
+    };
     assertSafeTarget(options.targetDir);
     await assertTargetWritable(options.targetDir, options.overwrite);
 
     try {
-      const git = simpleGit();
+      await mkdir(tempDir, { recursive: true });
+      if (options.templateConfig) await runStage('before_fetch', options.templateConfig, tempDir);
+      const git = templateGit();
       const cloneArgs = ['--depth', '1'];
       if (options.branch) {
         cloneArgs.push('--branch', options.branch);
       }
-      await git.clone(options.gitUrl, tempDir, cloneArgs);
-      const templateCommit = await resolveHeadCommit(tempDir);
+      await git.clone(options.gitUrl, repoDir, cloneArgs);
+      const templateCommit = await resolveHeadCommit(repoDir);
 
-      const rootDir = resolveTemplateRoot(tempDir, options.subdir);
-      const warnings: string[] = [];
+      const rootDir = resolveTemplateRoot(repoDir, options.subdir);
       const loaded = options.templateConfig
         ? { config: options.templateConfig, fileName: undefined }
         : await loadTemplateConfig(rootDir);
       if (!options.templateConfig && !loaded.fileName) {
         warnings.push('No AgileBuilder template config file found; continuing with default config.');
       }
+      if (!options.templateConfig && loaded.config.hooks.before_fetch) {
+        if (options.allowHooks) throw new AppError({ code: 'HOOK_STAGE_UNAVAILABLE',
+          message: 'before_fetch requires workspace configuration available before cloning; repository configuration is discovered after fetching.',
+          suggestion: 'Move before_fetch to the cloud workspace configuration or use after_fetch.', category: 'validation' });
+        hooksSkipped.push('before_fetch');
+      }
+      for (const stage of Object.keys(loaded.config.hooks)) {
+        if (loaded.config.hooks[stage] && !['before_fetch', 'after_fetch', 'after_form', 'after_compile', 'after_write'].includes(stage)) {
+          hooksSkipped.push(stage);
+          warnings.push(`Hook ${stage} was not executed: unsupported lifecycle stage.`);
+        }
+      }
+      await runStage('after_fetch', loaded.config, rootDir);
       const sourceSubdir = loaded.config.source?.subdir;
       assertSafeSubdir(rootDir, sourceSubdir);
       const sourceDir = sourceSubdir ? resolve(rootDir, sourceSubdir) : rootDir;
-      const variables = applyQuestionDefaults(
+      let variables = applyQuestionDefaults(
         loaded.config.variables.inquirerQuestions,
         options.variables || {},
       );
       if (options.interactive && loaded.config.variables.enabled) {
-        await promptForMissingVariables(
+        variables = await this.promptVariables(
           loaded.config.variables.inquirerQuestions,
           variables,
         );
       }
       validateRequiredQuestions(loaded.config.variables.inquirerQuestions, variables);
+      await runStage('after_form', loaded.config, sourceDir);
 
-      const { filesWritten, filesSkipped } = await copyTemplateFiles({
+      const { filesSkipped } = await copyTemplateFiles({
         sourceDir,
         targetDir: renderDir,
         config: loaded.config,
         variables,
         keepGit: options.keepGit,
       });
+      await mkdir(renderDir, { recursive: true });
+      await runStage('after_compile', loaded.config, renderDir);
+      const filesWritten = (await walkFiles(renderDir)).map(file => relative(renderDir, file).replace(/\\/g, '/'));
+      // Preflight the whole output set before overwriting any existing file.
+      for (const file of filesWritten) await assertNoTargetSymlinks(options.targetDir, file);
       await mkdir(options.targetDir, { recursive: true });
       for (const file of filesWritten) {
         await assertNoTargetSymlinks(options.targetDir, file);
@@ -522,11 +561,7 @@ export class TemplateEngine {
         await mkdir(dirname(targetFile), { recursive: true });
         await copyFile(join(renderDir, file), targetFile);
       }
-      const { hooksSkipped, hooksExecuted } = await executeHooks({
-        config: loaded.config,
-        targetDir: options.targetDir,
-        allowHooks: options.allowHooks,
-      });
+      await runStage('after_write', loaded.config, options.targetDir);
 
       return {
         success: true,
@@ -539,6 +574,7 @@ export class TemplateEngine {
         warnings,
         hooksSkipped,
         hooksExecuted,
+        hooksFailed,
       };
     } finally {
       await rm(tempDir, { recursive: true, force: true });

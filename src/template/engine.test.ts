@@ -8,8 +8,57 @@ import { promisify } from 'node:util';
 import test from 'node:test';
 import { TemplateEngine } from './engine.js';
 import { createTemplateRepo, minimalYamlConfig } from '../test-helpers/template-fixture.js';
+import { normalizeTemplateConfig } from './config.js';
 
 const execFileAsync = promisify(execFile);
+
+test('workspace hooks execute all five lifecycle stages in order and copy after-compile output', async () => {
+  const { dir, repo, target } = await setup('ag-qa-hook-stages-');
+  const log = join(dir, 'stages.log');
+  const stages = ['before_fetch', 'after_fetch', 'after_form', 'after_compile', 'after_write'];
+  try {
+    await createTemplateRepo(repo, { files: [{ path: 'README.md', content: 'fixture' }] });
+    const hooks = Object.fromEntries(stages.map(stage => [stage, { scriptType: 'shell', errorHandling: 'stop',
+      script: `node -e "require('fs').appendFileSync(process.env.QA_HOOK_LOG, process.env.QA_HOOK_STAGE + '\\n'); if(process.env.QA_HOOK_STAGE === 'after_compile') require('fs').writeFileSync('hook-added.txt', 'compiled')"`,
+      env: { QA_HOOK_LOG: log, QA_HOOK_STAGE: stage } }]));
+    const result = await new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target,
+      templateConfig: normalizeTemplateConfig({ hooks }), allowHooks: true });
+    assert.deepEqual(result.hooksExecuted, stages);
+    assert.deepEqual(result.hooksSkipped, []);
+    assert.equal((await readFile(log, 'utf8')).trim(), stages.join('\n'));
+    assert.equal(await readFile(join(target, 'hook-added.txt'), 'utf8'), 'compiled');
+    assert.ok(result.filesWritten.includes('hook-added.txt'));
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+for (const stage of ['before_fetch', 'after_fetch', 'after_form', 'after_compile']) {
+  test(`a stop failure at ${stage} prevents target overwrites`, async () => {
+    const { dir, repo, target } = await setup('ag-qa-stage-fail-');
+    try {
+      await createTemplateRepo(repo, { files: [{ path: 'README.md', content: 'new fixture' }] });
+      await mkdir(target);
+      await writeFile(join(target, 'README.md'), 'original');
+      await assert.rejects(() => new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir: target,
+        overwrite: true, allowHooks: true, templateConfig: normalizeTemplateConfig({ hooks: {
+          [stage]: { scriptType: 'shell', script: 'exit 42', errorHandling: 'stop' },
+        } }) }), { code: 'HOOK_FAILED' });
+      assert.equal(await readFile(join(target, 'README.md'), 'utf8'), 'original');
+    } finally { await rm(dir, { recursive: true, force: true }); }
+  });
+}
+
+test('interactive answers are validated, rendered and returned by the engine', async () => {
+  const { dir, repo, target } = await setup('ag-qa-interactive-values-');
+  try {
+    await createTemplateRepo(repo, { files: [{ path: 'README.md', content: 'Author: <%= author %>' }] });
+    const engine = new TemplateEngine(async (_questions, preset) => ({ ...preset, author: 'QA Test' }));
+    const result = await engine.generateFromGit({ gitUrl: repo, targetDir: target, interactive: true,
+      templateConfig: normalizeTemplateConfig({ variables: { enabled: true,
+        inquirerQuestions: [{ name: 'author', type: 'input', message: 'Author', required: true }] } }) });
+    assert.equal(result.variables.author, 'QA Test');
+    assert.equal(await readFile(join(target, 'README.md'), 'utf8'), 'Author: QA Test');
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
 
 async function git(cwd: string, args: string[]): Promise<void> {
   await execFileAsync('git', args, { cwd });
@@ -108,10 +157,12 @@ test('generation refuses an existing linked target subdirectory', async () => {
   try {
     await git(dir, ['init', 'repo']);
     await mkdir(join(repo, 'nested'));
+    await writeFile(join(repo, '00-safe.txt'), 'new template content');
     await writeFile(join(repo, 'nested', 'safe.txt'), 'template');
     await git(repo, ['add', '.']);
     await git(repo, ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', 'init']);
     await mkdir(target);
+    await writeFile(join(target, '00-safe.txt'), 'original target content');
     await mkdir(outside);
     await writeFile(join(outside, 'safe.txt'), 'original');
     await symlink(outside, join(target, 'nested'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -120,6 +171,7 @@ test('generation refuses an existing linked target subdirectory', async () => {
       (error: unknown) => (error as { code?: string }).code === 'TEMPLATE_PATH_UNSAFE',
     );
     assert.equal(await readFile(join(outside, 'safe.txt'), 'utf8'), 'original');
+    assert.equal(await readFile(join(target, '00-safe.txt'), 'utf8'), 'original target content');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -905,7 +957,7 @@ test('TemplateEngine hook errorHandling stop throws HOOK_FAILED', async () => {
   }
 });
 
-test('TemplateEngine hook errorHandling warn skips and continues', async () => {
+test('TemplateEngine hook errorHandling warn records failure and warning', async () => {
   const { dir, repo, target } = await setup('ag-core1-hook-warn-');
   try {
     await createTemplateRepo(repo, {
@@ -929,14 +981,16 @@ test('TemplateEngine hook errorHandling warn skips and continues', async () => {
 
     assert.equal(result.success, true);
     assert.deepEqual(result.hooksExecuted, []);
-    assert.deepEqual(result.hooksSkipped, ['after_write']);
+    assert.deepEqual(result.hooksSkipped, []);
+    assert.deepEqual(result.hooksFailed, ['after_write']);
+    assert.ok(result.warnings?.some(warning => warning.includes('after_write failed')));
     assert.equal(existsSync(join(target, 'README.md')), true);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test('TemplateEngine hook errorHandling continue skips and continues', async () => {
+test('TemplateEngine hook errorHandling continue records failure and continues', async () => {
   const { dir, repo, target } = await setup('ag-core1-hook-continue-');
   try {
     await createTemplateRepo(repo, {
@@ -960,7 +1014,9 @@ test('TemplateEngine hook errorHandling continue skips and continues', async () 
 
     assert.equal(result.success, true);
     assert.deepEqual(result.hooksExecuted, []);
-    assert.deepEqual(result.hooksSkipped, ['after_write']);
+    assert.deepEqual(result.hooksSkipped, []);
+    assert.deepEqual(result.hooksFailed, ['after_write']);
+    assert.ok(result.warnings?.some(warning => warning.includes('after_write failed')));
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
