@@ -2,6 +2,15 @@
 
 All notable changes to this project should be documented in this file.
 
+## [1.2.5] - 2026-12-12
+
+### Fixed
+
+- Preserve cloud template errors and resolve Git template references consistently when creating projects.
+- Validate Git availability and template sources before generation; report actionable errors and unsuccessful exit codes.
+- Keep command-line variables, cloud template defaults, and hook execution settings consistent across generation paths.
+- Preserve path and symbolic-link safeguards while preparing template output and invoking hooks.
+
 ## [1.2.3] - 2026-10-13
 
 ### Fixed
