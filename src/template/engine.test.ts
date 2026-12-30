@@ -838,21 +838,17 @@ test('TemplateEngine rejects forbidden target directories', async () => {
       files: [{ path: 'README.md', content: 'hello\n' }],
     });
 
-    await assert.rejects(
-      () => new TemplateEngine().generateFromGit({
-        gitUrl: repo,
-        targetDir: 'C:\\',
-      }),
-      (error) => error instanceof Error && 'code' in error && error.code === 'UNSAFE_TARGET_DIR',
-    );
-
-    await assert.rejects(
-      () => new TemplateEngine().generateFromGit({
-        gitUrl: repo,
-        targetDir: 'C:\\Windows',
-      }),
-      (error) => error instanceof Error && 'code' in error && error.code === 'UNSAFE_TARGET_DIR',
-    );
+    // Windows drive paths are ordinary relative names on POSIX.
+    const forbidden = process.platform === 'win32'
+      ? ['C:\\', 'C:\\Windows']
+      : ['/', '/tmp/..'];
+    for (const targetDir of forbidden) {
+      await assert.rejects(
+        () => new TemplateEngine().generateFromGit({ gitUrl: repo, targetDir }),
+        { code: 'UNSAFE_TARGET_DIR' },
+        targetDir,
+      );
+    }
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
