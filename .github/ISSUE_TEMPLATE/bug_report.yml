@@ -6,13 +6,15 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting an issue. Please remove tokens, API keys, device IDs, workspace IDs, resource IDs, private paths, and internal URLs before submitting.
+        Keep credentials, private URLs and project contents out of public issues.
+        不要贴凭据、内部地址或项目内容。敏感问题请按 [SECURITY.md](https://github.com/agilebuilder/agilebuilder-core/blob/main/SECURITY.md) 私下反馈。
+        Please remove tokens, API keys, device IDs, workspace IDs, resource IDs, private paths, and internal URLs before submitting.
   - type: input
     id: version
     attributes:
       label: AgileBuilder version
-      description: Run `ag --version`.
-      placeholder: "0.1.0"
+      description: Run `agilebuilder --version`.
+      placeholder: "1.2.6"
     validations:
       required: true
   - type: dropdown
@@ -36,7 +38,7 @@ body:
       label: Reproduction steps
       description: Provide the smallest set of commands or actions that reproduce the issue.
       placeholder: |
-        1. Run `ag ...`
+        1. Run `agilebuilder ...`
         2. Observe ...
     validations:
       required: true
@@ -49,7 +51,7 @@ body:
   - type: textarea
     id: actual
     attributes:
-      label: Actual behavior
+      label: Actual behavior (sanitized)
     validations:
       required: true
   - type: textarea
@@ -61,4 +63,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Node.js version, package manager, shell, and whether this is local or cloud workspace.
+      description: OS, Node.js version, package manager, shell, and whether this is a local or cloud workspace.
+    validations:
+      required: true

@@ -88,7 +88,7 @@ export function createCreateCommand(): Command {
     .option('--var <assignment...>', 'Template variable assignment, key=value')
     .option('--overwrite', 'Allow writing into non-empty target directory')
     .option('--keep-git', 'Keep .git directory when copying template')
-    .option('--allow-hooks', 'Allow template hooks')
+    .option('--allow-hooks', t('create.hooks.description'))
     .option('--interactive', t('create.interactive.description'))
     .option('--json', 'Output JSON')
     .action(async (resourceId: string | undefined, options: CreateOptions) => {

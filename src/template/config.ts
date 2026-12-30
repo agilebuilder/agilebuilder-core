@@ -12,6 +12,7 @@ export interface TemplateQuestion {
   message: string;
   default?: unknown;
   required?: boolean;
+  pathFormat?: 'dotted';
   choices?: Array<string | { name: string; value: unknown }>;
 }
 
@@ -104,6 +105,8 @@ function normalizeQuestions(value: unknown): TemplateQuestion[] {
       default: question.default,
       required: typeof question.required === 'boolean' ? question.required
         : isObject(question.metadata) && typeof question.metadata.required === 'boolean' ? question.metadata.required : undefined,
+      ...(isObject(question.metadata) && question.metadata.pathFormat === 'dotted'
+        ? { pathFormat: 'dotted' as const } : {}),
       choices: Array.isArray(question.choices) ? question.choices as TemplateQuestion['choices'] : undefined,
     }));
 }

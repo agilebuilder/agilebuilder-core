@@ -1,9 +1,16 @@
 # Core1 Current CLI Reference
 
-Last updated: 2026-06-08
+Last updated: 2026-12-30
 
 This document describes the current implemented behavior of `core1`.
 It is intentionally scoped to shipped CLI behavior, not future PRD items.
+
+## Before running a command
+
+- Use `agilebuilder` if another program owns the `ag` alias. Local Git generation needs no account.
+- For Cloud select `agilebuilder config set backend.profile china` or `agilebuilder config set backend.profile global`, then `agilebuilder login`. OAuth uses a temporary loopback port selected by the OS. Cloud writes require appropriate plan and space permissions.
+- CLI generation requires a Git source. Check `agilebuilder config get template.allowHooksDefault` before generating. Review shell scripts at every stage. Workspace config can run `before_fetch`; repository config becomes available only after cloning. Other stages are `after_fetch`, `after_form`, `after_compile` and `after_write`.
+- MCP access is per cloud resource. Read permission alone cannot run a template. Review which content can reach a third-party client before enabling it. MCP generation defaults to `allowHooks: false`.
 
 ## Resource Scope
 
@@ -36,10 +43,10 @@ Resource write commands use the current workspace by default. Pass `--space-id <
 ```powershell
 ag space use local
 ag res add template `
-  --name basic-copy `
-  --git-url https://github.com/agilebuilder/template-case-basic-copy.git `
+  --name node-cli `
+  --git-url https://github.com/agilebuilder/template-node-typescript-cli.git `
   --branch main `
-  --description "Basic copy case" `
+  --description "Node CLI" `
   --tags "case,basic" `
   --json
 ```

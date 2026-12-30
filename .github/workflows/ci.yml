@@ -2,12 +2,16 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   pull_request:
-    branches: [main]
+    branches: [main, master]
 
 jobs:
   build-test-pack:
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["20.17.0", "22.13.0", "23.5.0", "24"]
     runs-on: ubuntu-latest
 
     steps:
@@ -17,14 +21,11 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
           cache: npm
 
       - name: Install dependencies
         run: npm ci
-
-      - name: Build
-        run: npm run build
 
       - name: Typecheck
         run: npm run typecheck
@@ -32,7 +33,13 @@ jobs:
       - name: Test
         run: npm test
 
+      - name: Check CLI startup
+        run: |
+          node bin/agilebuilder.js --version
+          node bin/agilebuilder.js create --help
+
       - name: Audit production dependencies
+        if: matrix.node == '24'
         run: npm audit --omit=dev
 
       - name: Validate package contents

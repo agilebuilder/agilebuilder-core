@@ -302,6 +302,22 @@ async function copyTemplateFiles(input: {
   variables: Record<string, unknown>;
   keepGit?: boolean;
 }): Promise<{ filesWritten: string[]; filesSkipped: string[] }> {
+  // Opt in per question. Content interpolation keeps the original dotted value.
+  const pathVariables = { ...input.variables };
+  if (input.config.variables.enabled) {
+    for (const { name, pathFormat } of input.config.variables.inquirerQuestions) {
+      if (pathFormat !== 'dotted') continue;
+      const value = input.variables[name];
+      if (typeof value !== 'string' || !value.split('.').every(part => /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(part))) {
+        throw new AppError({
+          code: 'TEMPLATE_INVALID_DOTTED_PATH',
+          message: `Expected dot-separated identifiers for ${name}, for example org.example.billing.`,
+          category: 'validation',
+        });
+      }
+      pathVariables[name] = value.replaceAll('.', '/');
+    }
+  }
   const files = await walkFiles(input.sourceDir);
   const filesWritten: string[] = [];
   const filesSkipped: string[] = [];
@@ -320,7 +336,7 @@ async function copyTemplateFiles(input: {
     const shouldRender = shouldCompile(relPath, input.config);
     const delimiter = input.config.variables.delimiter;
     const renderedRelPath = input.config.variables.enabled
-      ? renderPathTemplate(relPath, input.variables, delimiter)
+      ? renderPathTemplate(relPath, pathVariables, delimiter)
       : relPath;
     assertSafeRenderedPath(renderedRelPath);
     const targetFile = join(input.targetDir, renderedRelPath);

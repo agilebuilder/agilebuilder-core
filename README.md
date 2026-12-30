@@ -1,10 +1,28 @@
 # AgileBuilder CLI
 
-AgileBuilder CLI is a Git-template-based project scaffolding and development resource management tool. After global npm installation, it provides the `agilebuilder` and `ag` command-line entrypoints for creating projects from direct Git template URLs or registered template resources. It supports template variables, file path and content rendering, file matching rules, and explicitly authorized post-generation hooks. AgileBuilder also provides local workspaces, AgileBuilder Cloud workspaces, template resources, document resources, and JSON output for automation. For AI-native development workflows, the `agilebuilder-mcp` server exposes resource search, document context, and project scaffolding capabilities to MCP-compatible AI IDEs and agents, helping individual developers and small teams standardize project initialization and reuse development context.
+[简体中文](README.zh-CN.md) · [Report a bug](https://github.com/agilebuilder/agilebuilder-core/issues) · [Private reports](SECURITY.md)
 
-Package name: `agilebuilder`  
-Commands: `agilebuilder`, `ag`, `agilebuilder-mcp`  
-Runtime: Node.js `>=20.0.0`
+Turn a Git template into a TypeScript CLI called `scout`. Local generation is MIT-licensed and needs Git access, no AgileBuilder account. Cloud workspaces are optional. Cloud writes depend on your plan and workspace permissions.
+
+Use Git and Node.js `^20.17.0 || ^22.13.0 || >=23.5.0`. This example targets Node 22.
+
+```bash
+npm install -g agilebuilder
+agilebuilder --version
+agilebuilder config get template.allowHooksDefault
+```
+
+Check that the last value is `false`. If it is `true`, review the template and switch it off with `agilebuilder config set template.allowHooksDefault false` before continuing. This changes your saved preference. Use an empty destination.
+
+```bash
+agilebuilder create --git-url https://github.com/agilebuilder/template-node-typescript-cli.git --target ./log-scout --var projectName=log-scout-cli --var cliName=scout --var nodeVersion=22
+cd log-scout
+node -p "require('./package.json').bin"
+```
+
+![Generated package.json maps the scout command to dist/cli.js](docs/scout-output.svg)
+
+The output is `{ scout: 'dist/cli.js' }`. Build the generated project before running it. To upgrade, run `npm install -g agilebuilder@latest` and verify the version again. If `ag` already belongs to another tool, keep it and run `npx --yes --package=agilebuilder@latest agilebuilder --version` in an isolated npm environment. Use `agilebuilder` in place of `ag` below.
 
 ## Capabilities
 
@@ -14,7 +32,7 @@ Runtime: Node.js `>=20.0.0`
 - Store document resources and expose them through MCP resources.
 - Expose resource lookup and project creation through an MCP stdio server.
 - Render template variables in file contents and paths.
-- Run explicitly allowed template hooks after files are written.
+- Run authorized shell hooks at supported stages.
 - Produce machine-readable JSON output for automation.
 
 ## Installation
@@ -116,7 +134,7 @@ OAuth login:
 ag login
 ```
 
-The CLI opens a browser and listens for an OAuth callback on `127.0.0.1`, starting at port `51280` and probing up to ten ports.
+The CLI opens a browser. OAuth uses an OS-assigned temporary port on `127.0.0.1`.
 
 API key login:
 
@@ -406,14 +424,25 @@ File pattern modes:
 | `include` | Render files matching at least one pattern. |
 | `exclude` | Render files not matching any pattern. |
 
-Hooks:
+Set `metadata: { pathFormat: dotted }` on an input question to expand `org.example.demo` into `org/example/demo` in paths while keeping the dotted value in file contents. This requires CLI 1.2.6 or later.
 
-- Only `after_write` is currently evaluated.
-- Only `scriptType: shell` is currently executable.
-- Hooks run in the target directory.
+### Hooks
+
+Review each shell script and check `template.allowHooksDefault` before allowing execution. Only shell hooks are supported.
+
+| Stage | Working directory |
+| --- | --- |
+| `before_fetch` | Temporary directory, only with workspace config available before cloning |
+| `after_fetch` | Cloned template root |
+| `after_form` | Source directory |
+| `after_compile` | Render staging directory |
+| `after_write` | Destination directory |
+
+A repository config is discovered after cloning. An authorized `before_fetch` in that config fails validation. Move it to the workspace config or use `after_fetch`.
+
 - Hooks run when `--allow-hooks` is passed or when `template.allowHooksDefault` is `true`.
 - `errorHandling: stop` fails generation when the hook fails.
-- `errorHandling: warn` and `continue` record the hook as skipped and continue.
+- `errorHandling: warn` and `continue` report the failure and continue without rolling back files.
 
 ## Cloud Template Config
 
@@ -422,6 +451,8 @@ For Cloud template resources, the backend may return a template definition. When
 Cloud resource access is recorded after successful resource resolution when supported by the backend.
 
 ## MCP Server
+
+Choose a space, then check MCP access on each cloud resource. Reading a document and running a template require different permissions. Cross-space discovery depends on space isolation and membership. Review what your AI client or its provider may process before granting access. For MCP, `allowHooks` defaults to `false` independently of CLI preferences.
 
 The package provides an MCP stdio server:
 
@@ -454,19 +485,16 @@ MCP tools:
 
 ```json
 {
-  "resourceId": "1",
-  "gitUrl": "https://github.com/example/template.git",
-  "branch": "main",
-  "subdir": "template",
+  "gitUrl": "https://github.com/agilebuilder/template-node-typescript-cli.git",
   "targetPath": "./app",
-  "variables": { "appName": "app" },
+  "variables": { "projectName": "log-scout-cli", "cliName": "scout", "nodeVersion": "22" },
   "overwrite": false,
   "keepGit": false,
   "allowHooks": false
 }
 ```
 
-`targetPath` is required. Either `resourceId` or `gitUrl` is required.
+`targetPath` is required. Supply exactly one source, `resourceId` or `gitUrl`.
 
 MCP resources:
 
@@ -573,7 +601,7 @@ The package is TypeScript ESM. Build output is written to `dist/`, and executabl
 
 ## Known Limits
 
-- Only `after_write` shell hooks are executable.
+- CLI generation requires a Git source. Upload and editor sources are unsupported.
 - Local resources are stored in a flat list and do not support folders.
 - Cloud operations depend on the availability and permissions of the AgileBuilder backend APIs.
 

@@ -1296,3 +1296,30 @@ test('TemplateEngine records the template commit hash in the result', async () =
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('dotted paths are opt-in and do not change source text or ordinary filenames', async () => {
+  const { dir, repo, target } = await setup('ag-package-');
+  try {
+    const paths = ['main', 'test'].map(folder => 'src/' + folder + '/java/{{packageName}}/App.java');
+    await createTemplateRepo(repo, {
+      config: JSON.stringify({ variables: { enabled: true, inquirerQuestions: [
+        { name: 'packageName', message: 'Package', default: 'org.example.demo', metadata: { pathFormat: 'dotted' } },
+      ] } }),
+      files: [...paths.map(path => ({ path, content: 'package <%= packageName %>;' })),
+        { path: '{{artifact}}.txt', content: 'ok' }],
+    });
+    const engine = new TemplateEngine();
+    for (const packageName of ['org..demo', '.demo', 'org/demo', 'org.2demo', 'org.demo.', 5]) {
+      await assert.rejects(engine.generateFromGit({ gitUrl: repo, targetDir: target, variables: { packageName } }),
+        { code: 'TEMPLATE_INVALID_DOTTED_PATH' });
+      assert.equal(existsSync(target), false);
+    }
+    await engine.generateFromGit({ gitUrl: repo, targetDir: target, variables: { artifact: 'org.example' } });
+    for (const folder of ['main', 'test']) {
+      assert.equal(await readFile(join(target, 'src', folder, 'java/org/example/demo/App.java'), 'utf8'), 'package org.example.demo;');
+    }
+    assert.equal(await readFile(join(target, 'org.example.txt'), 'utf8'), 'ok');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

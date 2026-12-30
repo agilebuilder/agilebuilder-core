@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 154" width="760" height="154" role="img" aria-labelledby="t">
+  <title id="t">log-scout/package.json maps the scout command to dist/cli.js</title>
+  <rect width="760" height="154" fill="#101a2b" rx="12"/>
+  <g font-family="Consolas,monospace" font-size="18">
+    <text x="24" y="36" fill="#a7c1dd">log-scout / package.json</text>
+    <path d="M24 52H736" stroke="#374a66"/>
+    <text x="24" y="86" fill="#eef5ff">$ node -p "require('./package.json').bin"</text>
+    <text x="24" y="124" fill="#79ebc9">{ scout: 'dist/cli.js' }</text>
+  </g>
+</svg>
