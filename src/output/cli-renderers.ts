@@ -230,6 +230,7 @@ export function renderResourceRemoved(data: ResourceRemoveOutput): string {
 export function renderCreateResult(data: GenerateResult): string {
   const hooksExecuted = data.hooksExecuted ?? [];
   const hooksSkipped = data.hooksSkipped ?? [];
+  const hooksFailed = data.hooksFailed ?? [];
   const warnings = data.warnings ?? [];
   return lines(
     t('output.create.success'),
@@ -239,6 +240,7 @@ export function renderCreateResult(data: GenerateResult): string {
     data.templateCommit ? `${t('output.label.templateCommit')}: ${data.templateCommit}` : undefined,
     hooksExecuted.length ? `${t('output.label.hooksExecuted')}: ${hooksExecuted.join(', ')}` : undefined,
     hooksSkipped.length ? `${t('output.label.hooksSkipped')}: ${hooksSkipped.join(', ')}` : undefined,
+    hooksFailed.length ? `${t('output.label.hooksFailed')}: ${hooksFailed.join(', ')}` : undefined,
     warnings.length ? '' : undefined,
     ...warnings.map((warning) => `${t('output.label.warning')}: ${warning}`),
   );

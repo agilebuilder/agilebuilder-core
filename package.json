@@ -1,6 +1,6 @@
 {
   "name": "agilebuilder",
-  "version": "1.2.3",
+  "version": "1.2.6",
   "description": "AI-native developer tooling for template-based project creation and document-guided development via CLI and MCP.",
   "type": "module",
   "main": "dist/index.js",
@@ -24,22 +24,23 @@
     "!dist/**/*.test.d.ts.map",
     "!dist/test-helpers/**",
     "bin",
-    "docs",
+    "docs/core1-current-cli-reference.md",
     "README.md",
     "README.zh-CN.md",
     "CHANGELOG.md",
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
     "SECURITY.md",
-    "LICENSE"
+    "LICENSE",
+    "docs/scout-output.svg"
   ],
   "scripts": {
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "build": "npm run clean && tsc",
     "dev": "tsx src/cli/index.ts",
     "start": "node dist/cli/index.js",
-    "test": "npm run build && node --test dist/**/*.test.js",
-    "test:unit": "node --import tsx --test src/**/*.test.ts",
+    "test": "npm run build && node scripts/run-tests.mjs dist",
+    "test:unit": "node scripts/run-tests.mjs src",
     "test:ci": "npm run typecheck && npm run test",
     "typecheck": "tsc --noEmit"
   },
@@ -74,7 +75,7 @@
     "chalk": "^5.6.2",
     "commander": "^14.0.2",
     "ejs": "^3.1.10",
-    "minimatch": "^10.1.1",
+    "minimatch": "^11.0.12",
     "open": "^10.2.0",
     "simple-git": "^4.0.2",
     "yaml": "^2.8.1"
@@ -86,6 +87,6 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": "^20.17.0 || ^22.13.0 || >=23.5.0"
   }
 }

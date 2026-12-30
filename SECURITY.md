@@ -21,10 +21,12 @@ For non-sensitive bugs, use GitHub Issues:
 
 For potential security issues:
 
-1. Prefer private reporting channels if they are enabled for the repository.
-2. If private reporting is not available, open a minimal public issue without exploit details and request a secure follow-up channel.
+1. Use GitHub private vulnerability reporting if the repository offers it.
+2. Otherwise use the [support email](mailto:agilebuilder@proton.me) to request a private follow-up. Send only a way to reach you and the product name. Wait for a confirmed private channel before sharing details.
 
-## What To Include
+请勿把敏感问题发到公开 Issue。仓库如已启用私密报告，请使用该入口。否则请通过[支持邮箱](mailto:agilebuilder@proton.me)请求私下跟进，首次只提供产品名和联系方式，确认私密渠道后再分享脱敏细节。
+
+## What To Include In A Confirmed Private Channel
 
 - affected version
 - impact summary

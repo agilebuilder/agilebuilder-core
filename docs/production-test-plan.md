@@ -25,7 +25,7 @@ node dist/cli/index.js config set backend.profile global
 node dist/cli/index.js config get backend.profile --json
 ```
 
-Auto profile should select China for China time zones and Global otherwise:
+Auto selects China for a zh-CN locale or a configured China time zone, and Global otherwise.
 
 ```powershell
 node dist/cli/index.js config set backend.profile auto
@@ -34,10 +34,10 @@ node dist/cli/index.js config list --json
 
 ## API Key Login
 
-Use a real production API key:
+Use a designated test key only in a private test shell. Keep secrets out of logs and shell history.
 
 ```powershell
-node dist/cli/index.js auth login --api-key <REAL_API_KEY>
+node dist/cli/index.js login --api-key $env:TEST_API_KEY
 node dist/cli/index.js auth status --json
 ```
 
@@ -50,14 +50,14 @@ Expected result:
 ## OAuth Login
 
 ```powershell
-node dist/cli/index.js auth login --oauth
+node dist/cli/index.js login
 node dist/cli/index.js auth status --json
 ```
 
 Expected result:
 
 - Browser opens the configured production SSO frontend.
-- Local callback receives the authorization code.
+- The loopback callback receives the authorization code on an OS-assigned temporary port.
 - Token exchange uses the configured production SSO API.
 
 ## Workspace

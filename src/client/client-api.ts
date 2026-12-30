@@ -42,6 +42,9 @@ export interface CloudSpace {
 }
 
 export interface CloudResourceListItem {
+  mcpEnabled?: boolean;
+  mcpDescription?: string | null;
+  mcpAccessLevel?: string | null;
   id: string;
   spaceId: string;
   spaceName?: string;
@@ -171,6 +174,7 @@ export class ClientApi {
     options: {
       type?: string;
       keyword?: string;
+      mcpOnly?: boolean;
       page?: number;
       pageSize?: number;
     } = {},
@@ -178,6 +182,7 @@ export class ClientApi {
     const params = new URLSearchParams();
     if (options.type) params.set('type', options.type);
     if (options.keyword) params.set('keyword', options.keyword);
+    if (options.mcpOnly) params.set('mcpOnly', 'true');
     if (options.page) params.set('page', String(options.page));
     if (options.pageSize) params.set('pageSize', String(options.pageSize));
     const query = params.toString() ? `?${params.toString()}` : '';

@@ -66,3 +66,24 @@ test('CLI can add a local template and create a project from it', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('help uses top-level login, selected backend and hook preference in both languages', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'ag-help-'));
+  try {
+    for (const [locale, profile, domain, portText] of [
+      ['en-US', 'global', 'https://www.agilebuilder.net', 'temporary local port'],
+      ['zh-CN', 'china', 'https://www.agilebuilder.cn', '本地临时端口'],
+    ]) {
+      const env = { AGILEBUILDER_LANG: locale };
+      assert.equal((await runCli(['config', 'set', 'backend.profile', profile], dir, { env })).exitCode, 0);
+      const help = await runCli(['--help'], dir, { env });
+      assert.equal(help.exitCode, 0);
+      for (const text of ['agilebuilder login', domain, portText]) assert.ok(help.stdout.includes(text), text);
+      assert.equal((await runCli(['login', '--help'], dir, { env })).exitCode, 0);
+      const create = await runCli(['create', '--help'], dir, { env });
+      assert.match(create.stdout, /template\.allowHooksDefault/);
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

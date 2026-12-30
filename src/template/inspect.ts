@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { simpleGit } from 'simple-git';
+import { templateGit } from './git.js';
 import { loadTemplateConfig } from './config.js';
 import { resolveTemplateRoot } from './engine.js';
 import type { TemplateVariableInfo } from '../resources/types.js';
@@ -22,7 +22,7 @@ export async function inspectTemplateVariables(
     if (input.branch) {
       cloneArgs.push('--branch', input.branch);
     }
-    await simpleGit().clone(input.gitUrl, tempDir, cloneArgs);
+    await templateGit().clone(input.gitUrl, tempDir, cloneArgs);
     const rootDir = resolveTemplateRoot(tempDir, input.subdir);
     const loaded = await loadTemplateConfig(rootDir);
     return loaded.config.variables.inquirerQuestions.map((question) => ({

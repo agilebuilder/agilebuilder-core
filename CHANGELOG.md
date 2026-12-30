@@ -2,6 +2,26 @@
 
 All notable changes to this project should be documented in this file.
 
+## [1.2.6] - Unreleased
+
+- Correct the bilingual login and hook help, clarify MCP access and separate private reports from public issues.
+- Support opt-in dotted package paths in templates while preserving the variable value in file contents.
+- Align the declared Node.js range with the prompt dependencies, exercise nested test suites on both branches and refresh the Hono lockfile entry.
+
+## [1.2.5] - 2026-12-12
+
+### Fixed
+
+- Preserve cloud template errors and resolve Git template references consistently when creating projects.
+- Validate Git availability and template sources before generation; report actionable errors and unsuccessful exit codes.
+- Keep command-line variables, cloud template defaults, and hook execution settings consistent across generation paths.
+- Preserve path and symbolic-link safeguards while preparing template output and invoking hooks.
+
+## [1.2.4] - 2026-12-02
+
+- Updated OAuth callback handling, template output path checks and template configuration validation.
+- Enforced per-resource MCP visibility and execution permissions for cloud templates.
+
 ## [1.2.3] - 2026-10-13
 
 ### Fixed

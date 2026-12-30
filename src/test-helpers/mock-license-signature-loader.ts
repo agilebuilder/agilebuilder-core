@@ -8,7 +8,7 @@ export async function resolve(
   const parent = (context.parentURL ?? '').replace(/\\/g, '/');
   // Redirect the signature module imported from inside license-store only.
   if (
-    (normalized === './signature.js' || normalized.endsWith('/license/signature.js')) &&
+    /(?:^\.\/signature|\/license\/signature)\.(?:js|ts)$/.test(normalized) &&
     parent.includes('/license/')
   ) {
     const loaderUrl = import.meta.url.replace(/\\/g, '/');

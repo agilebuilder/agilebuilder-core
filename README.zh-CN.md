@@ -1,10 +1,28 @@
 # AgileBuilder CLI
 
-AgileBuilder CLI 是一个基于 Git 模板的项目脚手架与开发资源管理工具。通过 npm 全局安装后，它提供 `agilebuilder` / `ag` 命令行入口，可从 Git 模板地址或已登记的模板资源创建项目，并支持模板变量、文件路径与内容渲染、文件匹配规则以及显式授权的生成后 Hook。它同时提供本地工作空间、AgileBuilder Cloud 工作空间、模板资源、文档资源和 JSON 输出能力，适合个人开发者与中小团队统一项目初始化规范、沉淀可复用模板和开发上下文。面向 AI 原生开发流程，AgileBuilder 还提供 `agilebuilder-mcp` 服务模式，可被支持 MCP 协议的 AI IDE 或智能体调用，用于查询资源、读取文档上下文并标准化生成项目脚手架。
+[English](README.md) · [报告普通问题](https://github.com/agilebuilder/agilebuilder-core/issues) · [私密反馈](SECURITY.md)
 
-包名：`agilebuilder`  
-命令：`agilebuilder`、`ag`、`agilebuilder-mcp`  
-运行环境：Node.js `>=20.0.0`
+用一个 Git 模板生成名叫 `scout` 的 TypeScript 命令行工具。本地生成使用 MIT 许可，能访问模板仓库即可，无需 AgileBuilder 账号。云空间按需使用，写入取决于套餐权益和空间权限。
+
+先准备 Git 和 Node.js `^20.17.0 || ^22.13.0 || >=23.5.0`。示例使用 Node 22。
+
+```bash
+npm install -g agilebuilder
+agilebuilder --version
+agilebuilder config get template.allowHooksDefault
+```
+
+最后一行应显示 `false`。如果是 `true`，请先检查模板，用 `agilebuilder config set template.allowHooksDefault false` 关闭默认授权。此命令会修改本机保存的偏好。请使用空目标目录。
+
+```bash
+agilebuilder create --git-url https://github.com/agilebuilder/template-node-typescript-cli.git --target ./log-scout --var projectName=log-scout-cli --var cliName=scout --var nodeVersion=22
+cd log-scout
+node -p "require('./package.json').bin"
+```
+
+![生成的 package.json 把 scout 命令指向 dist/cli.js](docs/scout-output.svg)
+
+看到 `{ scout: 'dist/cli.js' }` 就说明入口已经写好。实际运行前还要构建。升级可用 `npm install -g agilebuilder@latest`，完成后再核对版本号。如果 `ag` 已被其他工具占用，请保留原工具，改用 `npx --yes --package=agilebuilder@latest agilebuilder --version`。下文的 `ag` 均可替换为 `agilebuilder`。
 
 ## 核心能力
 
@@ -14,7 +32,7 @@ AgileBuilder CLI 是一个基于 Git 模板的项目脚手架与开发资源管�
 - 将文档资源作为 CLI 管理的知识材料，并通过 MCP resources 暴露给智能体。
 - 通过 MCP tools 暴露资源查询和项目创建能力。
 - 在文件内容和文件路径中渲染模板变量。
-- 在明确授权后执行模板写入后的 Hook。
+- 在授权后运行各阶段的 shell Hook。
 - 为自动化脚本提供 JSON 输出。
 
 ## 安装
@@ -116,7 +134,7 @@ OAuth 登录：
 ag login
 ```
 
-CLI 会打开浏览器，并在 `127.0.0.1` 监听 OAuth 回调。默认从端口 `51280` 开始，最多向后探测 10 个端口。
+CLI 打开浏览器。OAuth 回调在 `127.0.0.1` 使用系统分配的本地临时端口。
 
 API Key 登录：
 
@@ -245,7 +263,7 @@ ag res add doc \
   --tags "docs,architecture"
 ```
 
-文档内容可以来自 `--file` 或 `--content`，二者至少需要提供一个。
+文档内容可以来自 `--file` 或 `--content`，二者请仅选择一个。
 
 文档资源选项：
 
@@ -285,7 +303,7 @@ ag res remove <id> --yes
 ag res rm <id> --yes --json
 ```
 
-删除时必须传入 `--yes`。`res browse` 命令目前只是占位，尚未实现。
+删除时必须传入 `--yes`。浏览资源可用 `res list`、`res search` 和 `res get`。
 
 ## 创建项目
 
@@ -406,14 +424,25 @@ camelCase, pascalCase, kebabCase, snakeCase, uppercase, lowercase
 | `include` | 只渲染匹配任一 pattern 的文件。 |
 | `exclude` | 渲染未匹配任何 pattern 的文件。 |
 
-Hook 规则：
+CLI 1.2.6 起，可在输入问题上设置 `metadata: { pathFormat: dotted }`。路径中的 `org.example.demo` 会展开为 `org/example/demo`，文件内容仍保留带点包名。
 
-- 当前只会处理 `after_write`。
-- 当前只支持执行 `scriptType: shell`。
-- Hook 在目标目录中执行。
+### Hook 规则
+
+授权前检查每个阶段的脚本和本机 `template.allowHooksDefault` 设置。只支持 shell 脚本。
+
+| 阶段 | 工作目录 |
+| --- | --- |
+| `before_fetch` | 临时目录，仅适用于拉取前已可用的工作空间配置 |
+| `after_fetch` | 克隆后的模板根目录 |
+| `after_form` | 模板源目录 |
+| `after_compile` | 渲染临时目录 |
+| `after_write` | 目标目录 |
+
+仓库配置在克隆后才可读取。在仓库配置里声明 `before_fetch` 并授权执行会导致校验失败，请移到工作空间配置或使用 `after_fetch`。
+
 - 传入 `--allow-hooks` 或配置 `template.allowHooksDefault: true` 时执行 Hook。
 - `errorHandling: stop` 会在 Hook 失败时中止生成。
-- `errorHandling: warn` 和 `continue` 会记录为跳过并继续执行。
+- `errorHandling: warn` 和 `continue` 会记录失败并继续，不回滚文件。
 
 ## Cloud 模板配置
 
@@ -422,6 +451,8 @@ Hook 规则：
 在后端支持的情况下，CLI 会在成功解析 Cloud 模板资源后记录资源访问。
 
 ## MCP Server
+
+先选择空间，再逐项检查云资源是否向 MCP 开放。读取文档和执行模板是两种权限。跨空间发现受空间隔离策略和成员权限限制。开启前请确认哪些内容会被第三方 AI 客户端或其服务商处理。MCP 的 `allowHooks` 默认值为 `false`，独立于 CLI 的本机偏好。
 
 包中提供 MCP stdio server：
 
@@ -454,12 +485,9 @@ MCP tools：
 
 ```json
 {
-  "resourceId": "1",
-  "gitUrl": "https://github.com/example/template.git",
-  "branch": "main",
-  "subdir": "template",
+  "gitUrl": "https://github.com/agilebuilder/template-node-typescript-cli.git",
   "targetPath": "./app",
-  "variables": { "appName": "app" },
+  "variables": { "projectName": "log-scout-cli", "cliName": "scout", "nodeVersion": "22" },
   "overwrite": false,
   "keepGit": false,
   "allowHooks": false
@@ -573,8 +601,7 @@ npm run dev -- --help
 
 ## 已知限制
 
-- `res browse` 存在但尚未实现。
-- 当前只支持执行 `after_write` shell Hook。
+- CLI 生成目前只支持 Git 来源，不支持上传和编辑器来源。
 - 本地资源是扁平列表，不支持目录。
 - Cloud 操作依赖 AgileBuilder 后端 API 的可用性和当前用户权限。
 

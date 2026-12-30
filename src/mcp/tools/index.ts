@@ -2,7 +2,7 @@ import { AppError } from '../../errors/app-error.js';
 import { LOCAL_SPACE_ID } from '../../shared/constants.js';
 import { WorkspaceStore } from '../../workspace/store.js';
 import { LocalResourceRepository } from '../../resources/local-repository.js';
-import { CloudResourceRepository } from '../../resources/cloud-repository.js';
+import { McpCloudResourceRepository } from '../cloud-repository.js';
 import { TemplateEngine } from '../../template/engine.js';
 import { inspectTemplateVariables } from '../../template/inspect.js';
 import { parseType } from '../shared.js';
@@ -12,7 +12,7 @@ import type { LocalResource } from '../../resources/types.js';
 import type { TemplateConfig } from '../../template/config.js';
 
 const localRepository = new LocalResourceRepository();
-const cloudRepository = new CloudResourceRepository();
+const cloudRepository = new McpCloudResourceRepository();
 const engine = new TemplateEngine();
 
 export const toolSchemas = [
@@ -64,7 +64,7 @@ export const toolSchemas = [
     name: 'create_project',
     title: 'Create Project from Template',
     description:
-      'Generate a project from a workspace template (resourceId, preferred) or a direct Git URL. Writes rendered files into targetPath and can run template hooks. Only call this after get_resource confirmed the variable list and the user confirmed variables and targetPath. Fails safely (TARGET_NOT_EMPTY) on a non-empty targetPath unless overwrite is true.',
+      'Choose one source: a Git-backed workspace template (resourceId, preferred) or a direct Git URL. Cloud templates require MCP access and execution permission. Writes rendered files into targetPath and can run template hooks. For a workspace template, check get_resource first. Confirm variables and targetPath with the user. Fails safely (TARGET_NOT_EMPTY) on a non-empty targetPath unless overwrite is true.',
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -78,7 +78,7 @@ export const toolSchemas = [
         variables: { type: 'object', description: 'Template variables as a JSON object. Variable names come from the template variable list returned by get_resource. Missing required variables fail with TEMPLATE_VARS_MISSING.' },
         overwrite: { type: 'boolean', description: 'Default false. Allow writing into a non-empty targetPath. Set true only after the user explicitly confirmed the existing contents may be overwritten.' },
         keepGit: { type: 'boolean', description: 'Default false. Keep the template\'s .git directory (and its history) in the generated project.' },
-        allowHooks: { type: 'boolean', description: 'Default false. Allow template hooks to run after files are written. Hooks are arbitrary shell scripts; set true only when the user explicitly asked for them.' },
+        allowHooks: { type: 'boolean', description: 'Default false. Review shell scripts at every stage, from before_fetch (workspace config only) to after_write. Set true only with explicit user approval.' },
       },
       required: ['targetPath'],
     },

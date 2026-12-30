@@ -42,5 +42,5 @@ async function main(): Promise<void> {
 
 main().catch((error) => {
   printError(error, { json: process.argv.includes('--json') });
-  process.exit(1);
+  process.exitCode = 1;
 });

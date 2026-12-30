@@ -1,10 +1,10 @@
 import { AppError } from '../../errors/app-error.js';
 import { LOCAL_SPACE_ID } from '../../shared/constants.js';
 import { LocalResourceRepository } from '../../resources/local-repository.js';
-import { CloudResourceRepository } from '../../resources/cloud-repository.js';
+import { McpCloudResourceRepository } from '../cloud-repository.js';
 
 const localRepository = new LocalResourceRepository();
-const cloudRepository = new CloudResourceRepository();
+const cloudRepository = new McpCloudResourceRepository();
 
 export const USAGE_GUIDE_URI = 'agilebuilder://docs/usage';
 export const AGENT_POLICY_URI = 'agilebuilder://usage/agent-policy';
@@ -115,7 +115,8 @@ async function buildDocsCatalog(spaceId: string): Promise<string> {
     lines.push('No cloud documents found in current workspace.');
   } else {
     for (const doc of docs.items) {
-      lines.push(`- **${doc.name}** (id: \`${doc.id}\`)${doc.description ? ` — ${doc.description}` : ''}`);
+      const description = doc.mcpDescription || doc.description;
+      lines.push(`- **${doc.name}** (id: \`${doc.id}\`)${description ? ` — ${description}` : ''}`);
     }
   }
   lines.push('', '## Templates', '');
@@ -123,7 +124,8 @@ async function buildDocsCatalog(spaceId: string): Promise<string> {
     lines.push('No cloud templates found in current workspace.');
   } else {
     for (const template of templates.items) {
-      lines.push(`- **${template.name}** (id: \`${template.id}\`)${template.description ? ` — ${template.description}` : ''}`);
+      const description = template.mcpDescription || template.description;
+      lines.push(`- **${template.name}** (id: \`${template.id}\`)${description ? ` — ${description}` : ''}`);
     }
   }
   return lines.join('\n');
@@ -195,6 +197,7 @@ export async function listMcpResources(spaceId: string) {
   resources.push(...cloudDocs.items.map((doc) => ({
     uri: `${CLOUD_DOC_PREFIX}${encodeURIComponent(doc.id)}`,
     name: doc.name,
+    ...(doc.mcpDescription || doc.description ? { description: doc.mcpDescription || doc.description } : {}),
     mimeType: 'text/markdown',
   })));
   return { resources };

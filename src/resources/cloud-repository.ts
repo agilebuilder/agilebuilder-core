@@ -60,11 +60,13 @@ export class CloudResourceRepository {
     spaceId: string;
     type?: ResourceType;
     keyword?: string;
+    mcpOnly?: boolean;
   }) {
     const token = await requireToken();
     return ClientApi.searchResources(token, input.spaceId, {
       type: input.type,
       keyword: input.keyword,
+      ...(input.mcpOnly ? { mcpOnly: true } : {}),
       pageSize: 100,
     });
   }

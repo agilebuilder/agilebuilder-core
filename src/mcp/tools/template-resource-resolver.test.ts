@@ -30,6 +30,7 @@ function cloudTemplate(id: string, spaceId: string, repo: string): CloudResource
     spaceId,
     name: id,
     type: 'template',
+    mcpEnabled: true,
     createdAt: now,
     updatedAt: now,
     template: {
@@ -86,6 +87,13 @@ function restore(): void {
 }
 
 test.afterEach(restore);
+
+test('MCP rejects execution of read-only cloud templates and defaults legacy access to read-execute', async () => {
+  CloudResourceRepository.prototype.get = async () => ({ ...cloudTemplate('r', context.spaceId, 'https://example.com/repo.git'), mcpAccessLevel: 'read-only' });
+  await assert.rejects(() => resolveTemplateResourceRef(context, 'r'), (error: unknown) => error instanceof AppError && error.code === 'MCP_EXECUTE_DISABLED');
+  CloudResourceRepository.prototype.get = async () => cloudTemplate('r', context.spaceId, 'https://example.com/repo.git');
+  assert.equal((await resolveTemplateResourceRef(context, 'r')).resourceId, 'r');
+});
 
 test('resolveTemplateResourceRef uses current cloud space before reading mcp settings', async () => {
   let settingsCalls = 0;
