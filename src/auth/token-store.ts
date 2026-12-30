@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { AppError } from '../errors/app-error.js';
 import { getDataDir } from '../shared/paths.js';
-import { getBackendEndpoints } from '../client/backend.js';
+import { getBackendEndpoints, getResolvedBackendProfile } from '../client/backend.js';
 import type { ApiKeyAuthData, AuthData, OAuthAuthData, OAuthTokenResponse, UserInfo } from './types.js';
 
 const TOKEN_REFRESH_THRESHOLD_MS = 60_000;
@@ -45,9 +45,10 @@ function normalizeAuth(value: unknown): AuthData | null {
     return null;
   }
   const raw = value as Partial<AuthData>;
+  const profile = raw.profile === 'china' || raw.profile === 'global' ? raw.profile : undefined;
   if (raw.authType === 'apiKey' && typeof (raw as ApiKeyAuthData).apiKey === 'string') {
     return {
-      authType: 'apiKey',
+      authType: 'apiKey', profile,
       apiKey: (raw as ApiKeyAuthData).apiKey,
       createdAt: typeof (raw as ApiKeyAuthData).createdAt === 'number' ? (raw as ApiKeyAuthData).createdAt : Date.now(),
       user: (raw as ApiKeyAuthData).user,
@@ -59,7 +60,7 @@ function normalizeAuth(value: unknown): AuthData | null {
     typeof (raw as OAuthAuthData).refreshToken === 'string'
   ) {
     return {
-      authType: 'oauth',
+      authType: 'oauth', profile,
       accessToken: (raw as OAuthAuthData).accessToken,
       refreshToken: (raw as OAuthAuthData).refreshToken,
       expiresAt: typeof (raw as OAuthAuthData).expiresAt === 'number' ? (raw as OAuthAuthData).expiresAt : 0,
@@ -118,11 +119,11 @@ export class TokenStore {
     return this.load()?.user ?? null;
   }
 
-  static saveApiKey(apiKey: string, user?: UserInfo): void {
-    this.save({ authType: 'apiKey', apiKey, user, createdAt: Date.now() });
+  static saveApiKey(apiKey: string, user?: UserInfo, profile = getResolvedBackendProfile()): void {
+    this.save({ authType: 'apiKey', profile, apiKey, user, createdAt: Date.now() });
   }
 
-  static saveOAuth(token: OAuthTokenResponse): OAuthAuthData {
+  static saveOAuth(token: OAuthTokenResponse, profile = getResolvedBackendProfile()): OAuthAuthData {
     if (!token.access_token) {
       throw new AppError({
         code: 'OAUTH_TOKEN_INVALID',
@@ -131,7 +132,7 @@ export class TokenStore {
       });
     }
     const auth: OAuthAuthData = {
-      authType: 'oauth',
+      authType: 'oauth', profile,
       accessToken: token.access_token,
       refreshToken: token.refresh_token || '',
       expiresAt: Date.now() + (token.expires_in ?? 3600) * 1000,
@@ -143,7 +144,8 @@ export class TokenStore {
 
   static async getValidToken(): Promise<string | null> {
     const auth = this.load();
-    if (!auth) {
+    // A legacy cache has no reliable issuer. Require a fresh login before using it.
+    if (!auth || auth.profile !== getResolvedBackendProfile()) {
       return null;
     }
     if (auth.authType === 'apiKey') {
@@ -154,9 +156,9 @@ export class TokenStore {
     }
     try {
       const refreshed = await this.refreshOAuth(auth);
-      return refreshed.accessToken;
+      return refreshed.profile === getResolvedBackendProfile() ? refreshed.accessToken : null;
     } catch {
-      return Date.now() < auth.expiresAt ? auth.accessToken : null;
+      return auth.profile === getResolvedBackendProfile() && Date.now() < auth.expiresAt ? auth.accessToken : null;
     }
   }
 
@@ -171,8 +173,8 @@ export class TokenStore {
   }
 
   private static async requestRefresh(auth: OAuthAuthData): Promise<OAuthAuthData> {
-    const response = await fetch(`${getBackendEndpoints().ssoApiUrl}/oauth/token`, {
-      method: 'POST',
+    const response = await fetch(`${getBackendEndpoints(auth.profile).ssoApiUrl}/oauth/token`, {
+      method: 'POST', redirect: 'error',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         grant_type: 'refresh_token',
@@ -187,7 +189,7 @@ export class TokenStore {
     const raw = await response.json() as Record<string, unknown>;
     const data = (raw.data || raw) as OAuthTokenResponse;
     const next: OAuthAuthData = {
-      authType: 'oauth',
+      authType: 'oauth', profile: auth.profile,
       accessToken: data.access_token,
       refreshToken: data.refresh_token || auth.refreshToken,
       expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000,

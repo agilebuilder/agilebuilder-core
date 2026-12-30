@@ -1,5 +1,5 @@
 import { Command } from 'commander';
-import { getBackendEndpoints } from '../client/backend.js';
+import { getBackendEndpoints, getResolvedBackendProfile } from '../client/backend.js';
 import { ClientApi } from '../client/client-api.js';
 import { AppError } from '../errors/app-error.js';
 import { writeSuccess } from '../output/format.js';
@@ -23,8 +23,12 @@ interface LoginOptions extends JsonOption {
 }
 
 async function apiKeyLogin(apiKey: string) {
+  const profile = getResolvedBackendProfile();
   const user = await ClientApi.getUserProfile(apiKey);
-  TokenStore.saveApiKey(apiKey, user);
+  if (profile !== getResolvedBackendProfile()) {
+    throw new AppError({ code: 'REGION_CHANGED', message: 'Region changed during sign-in. Please log in again.', category: 'auth' });
+  }
+  TokenStore.saveApiKey(apiKey, user, profile);
   // Best-effort device registration; the backend may not expose this endpoint
   // in all environments, so failures are intentionally ignored.
   await ClientApi.registerDevice(apiKey).catch(() => undefined);
@@ -69,7 +73,11 @@ export function createLogoutCommand(): Command {
       const auth = TokenStore.load();
       TokenStore.clear();
       if (auth?.authType === 'oauth') {
-        const endpoint = getBackendEndpoints().ssoApiUrl + '/oauth/revoke';
+        if (!auth.profile) {
+          throw new AppError({ code: 'OAUTH_REVOKE_UNCONFIRMED', category: 'auth',
+            message: 'Local session cleared. This older login has no recorded region, so remote revocation was skipped.' });
+        }
+        const endpoint = getBackendEndpoints(auth.profile).ssoApiUrl + '/oauth/revoke';
         const results = await Promise.allSettled([
           ['refresh_token', auth.refreshToken], ['access_token', auth.accessToken],
         ].map(async ([hint, token]) => {

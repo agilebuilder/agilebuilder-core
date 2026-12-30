@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { get } from 'node:http';
 import test from 'node:test';
+import { ConfigStore } from '../config/store.js';
 import { TokenStore } from './token-store.js';
 import { oauthLogin } from './oauth-login.js';
 import { ClientApi } from '../client/client-api.js';
@@ -45,6 +46,54 @@ test('device restoration forces a fresh sign-in and registers only after exchang
     } finally {
       global.fetch = originalFetch;
       ClientApi.registerDevice = originalRegister;
+    }
+  });
+});
+
+test('region changes never send credentials to a different region, even after refreshing', async () => {
+  await withIsolatedDataDir(async () => {
+    const original = global.fetch;
+    const calls: string[] = [];
+    try {
+      ConfigStore.set('backend.profile', 'china');
+      TokenStore.saveOAuth({ ...fixture, expires_in: 0 });
+      global.fetch = async (url) => {
+        const endpoint = new URL(String(url));
+        assert.equal(endpoint.hostname, 'api-auth.agilebuilder.cn');
+        calls.push(endpoint.pathname);
+        return Response.json({ success: true, data: fixture });
+      };
+      ConfigStore.set('backend.profile', 'global');
+      assert.equal(await TokenStore.getValidToken(), null);
+      assert.deepEqual(calls, []);
+      ConfigStore.set('backend.profile', 'china');
+      assert.equal(await TokenStore.getValidToken(), fixture.access_token);
+      ConfigStore.set('backend.profile', 'global');
+      await createLogoutCommand().parseAsync(['node', 'ag']);
+      assert.deepEqual(calls, ['/oauth/token', '/oauth/revoke', '/oauth/revoke']);
+      TokenStore.saveApiKey('synthetic');
+      ConfigStore.set('backend.profile', 'china');
+      assert.equal(await TokenStore.getValidToken(), null);
+    } finally {
+      global.fetch = original;
+    }
+  });
+});
+
+test('an unbound legacy login is cleared without contacting either region', async () => {
+  await withIsolatedDataDir(async () => {
+    const original = global.fetch;
+    let sent = false;
+    try {
+      const { profile: _ignored, ...legacy } = TokenStore.saveOAuth(fixture);
+      TokenStore.save(legacy);
+      global.fetch = async () => { sent = true; throw new Error('unexpected request'); };
+      assert.equal(await TokenStore.getValidToken(), null);
+      await assert.rejects(createLogoutCommand().parseAsync(['node', 'ag']), { code: 'OAUTH_REVOKE_UNCONFIRMED' });
+      assert.equal(sent, false);
+      assert.equal(TokenStore.load(), null);
+    } finally {
+      global.fetch = original;
     }
   });
 });
