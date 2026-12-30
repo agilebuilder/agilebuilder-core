@@ -2,7 +2,7 @@
 
 All notable changes to this project should be documented in this file.
 
-## [1.2.6] - Unreleased
+## [1.2.6] - 2026-12-30
 
 - Correct the bilingual login and hook help, clarify MCP access and separate private reports from public issues.
 - Support opt-in dotted package paths in templates while preserving the variable value in file contents.
