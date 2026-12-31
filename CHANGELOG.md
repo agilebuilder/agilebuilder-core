@@ -7,6 +7,7 @@ All notable changes to this project should be documented in this file.
 - Restore a revoked device with `ag login --reauthorize-device` and a fresh browser sign-in using the original account.
 - Bind OAuth and API key credentials to their sign-in region. After upgrading from 1.2.6 or earlier, sign in once in the correct region. Existing valid API keys can be reused.
 - On logout, clear local credentials and request revocation of the current OAuth session in its original region. Report when the server cannot confirm revocation.
+- Raise the minimum minimatch version to 11.0.31 to address GHSA-p9q2-3w37-w9wr.
 
 ## [1.2.6] - 2026-12-30
 
