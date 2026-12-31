@@ -49,6 +49,6 @@ export function getResolvedBackendProfile(): ResolvedBackendProfile {
   return configured === 'auto' ? detectProfile() : configured;
 }
 
-export function getBackendEndpoints(): BackendEndpoints {
-  return getDefaultEndpoints(getResolvedBackendProfile());
+export function getBackendEndpoints(profile = getResolvedBackendProfile()): BackendEndpoints {
+  return getDefaultEndpoints(profile);
 }

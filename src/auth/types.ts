@@ -1,3 +1,5 @@
+import type { ResolvedBackendProfile } from '../client/backend.js';
+
 export interface UserInfo {
   id: string;
   name: string;
@@ -7,6 +9,7 @@ export interface UserInfo {
 }
 
 export interface OAuthAuthData {
+  profile?: ResolvedBackendProfile;
   authType: 'oauth';
   accessToken: string;
   refreshToken: string;
@@ -15,6 +18,7 @@ export interface OAuthAuthData {
 }
 
 export interface ApiKeyAuthData {
+  profile?: ResolvedBackendProfile;
   authType: 'apiKey';
   apiKey: string;
   createdAt: number;
