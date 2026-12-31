@@ -150,7 +150,11 @@ ag auth require-token
 ag logout
 ```
 
-OAuth token 会在可行时自动刷新。API Key 会作为当前凭据保存，直到执行 `logout`。
+OAuth 令牌会在可行时自动刷新。退出会清除本地凭据，并向登录时所用区域申请撤销当前 OAuth 会话。其他设备和 API Key 仍可使用。若原区域未知或服务不可用，CLI 会提示无法确认远端撤销结果。
+
+**从 1.2.6 或更早版本升级**后，旧登录信息缺少区域记录。首次使用云端功能前，请先选择正确的区域，再登录一次。仍然有效的 API Key 可以继续使用。
+
+如需恢复已撤销的设备，请运行 `ag login --reauthorize-device`，在浏览器中使用原账号重新登录。此命令要求 OAuth 认证，不能同时使用 `--api-key`。
 
 ## 后端选择
 
@@ -566,8 +570,8 @@ ag [options] [command]
 | 命令 | 说明 |
 | --- | --- |
 | `config` | 管理 CLI 配置。 |
-| `login` | 使用 OAuth 或 API Key 登录。支持 `--json`。 |
-| `logout` | 清除本地认证。支持 `--json`。 |
+| `login` | 使用 OAuth 或 API Key 登录。支持 `--json`，OAuth 登录可用 `--reauthorize-device` 恢复设备。 |
+| `logout` | 清除本地凭据并申请撤销当前 OAuth 会话。支持 `--json`。 |
 | `auth status` | 显示认证状态。 |
 | `auth require-token` | 要求当前存在可用 token，否则失败。 |
 | `auth token` | 返回当前 token（隐藏命令，主要供 GUI Sidecar 使用）。 |

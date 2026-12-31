@@ -150,7 +150,11 @@ ag auth require-token
 ag logout
 ```
 
-OAuth tokens are refreshed automatically when possible. API keys are stored as the active credential until logout.
+OAuth tokens are refreshed automatically when possible. Logout clears local credentials and requests revocation of the current OAuth session in its original region. Other devices and API keys stay active. If the region is unknown or the service is unavailable, the CLI reports that it could not confirm remote revocation.
+
+**Upgrading from 1.2.6 or earlier** requires a fresh sign-in before using cloud features because older logins have no saved region. Select the correct backend profile first. You can reuse a valid API key.
+
+To restore a revoked device, run `ag login --reauthorize-device` and sign in again in the browser using the original account. This option requires OAuth and cannot be combined with `--api-key`.
 
 ## Backend Selection
 
@@ -566,8 +570,8 @@ Commands:
 | Command | Description |
 | --- | --- |
 | `config` | Manage CLI configuration. |
-| `login` | Login with OAuth or API key. Supports `--json`. |
-| `logout` | Clear local authentication. Supports `--json`. |
+| `login` | Sign in with OAuth or an API key. Supports `--reauthorize-device` with OAuth and `--json`. |
+| `logout` | Clear local credentials and request revocation of the current OAuth session. Supports `--json`. |
 | `auth status` | Show authentication status. |
 | `auth require-token` | Fail unless a valid token is available. |
 | `auth token` | Return the current token (hidden; intended for GUI sidecar). |

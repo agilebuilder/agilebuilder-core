@@ -2,6 +2,12 @@
 
 All notable changes to this project should be documented in this file.
 
+## [1.2.7] - 2026-12-31
+
+- Restore a revoked device with `ag login --reauthorize-device` and a fresh browser sign-in using the original account.
+- Bind OAuth and API key credentials to their sign-in region. After upgrading from 1.2.6 or earlier, sign in once in the correct region. Existing valid API keys can be reused.
+- On logout, clear local credentials and request revocation of the current OAuth session in its original region. Report when the server cannot confirm revocation.
+
 ## [1.2.6] - 2026-12-30
 
 - Correct the bilingual login and hook help, clarify MCP access and separate private reports from public issues.
